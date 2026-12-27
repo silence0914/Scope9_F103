@@ -1,0 +1,19 @@
+# CMake build outputs
+build/
+cmake-build-*/
+compile_commands.json
+
+# IDE and editor local files
+.idea/
+.vscode/
+*.swp
+*~
+
+# Local CMake presets
+CMakeUserPresets.json
+
+# CubeMX backups
+*.ioc.bak
+
+# Leftover IAR project from initial CubeMX generation (CMake is the target toolchain)
+EWARM/
