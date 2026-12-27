@@ -3,7 +3,7 @@
 > 依据：`D:\APP\Ai\workspace\stm32\PROJECT_09_KICKOFF.md`（F1–F7 / V1–V7 / 引脚 / 复用 / 任务划分以它为准）
 > 目的：把 M0–M5 拆成 13 个可独立推进、可独立验证的阶段；每次只做一段，做完汇报并等确认。
 > 创建时间：2026-12-27
-> 当前状态：规划已写入；尚未开始任何代码阶段
+> 当前状态：规划已写入；CubeMX 基础配置已就位（P02 配置阶段完成，编译/下载/上板待用户确认）；尚未开始应用代码阶段
 
 ---
 
@@ -11,9 +11,9 @@
 
 - 工程目录：`D:\APP\Ai\workspace\stm32\Scope9_F103`（已由用户创建）
 - 芯片/封装：STM32F103C8T6 / LQFP48；CubeMX 6.15.0；固件包 STM32Cube FW_F1 V1.8.7；CMake + GCC 目标
-- 现有内容：CubeMX 空基线（`Core/`、`Drivers/`、`cmake/`、`.ioc`、启动文件、链接脚本、默认 `CMakeLists.txt`）
-- 当前 `.ioc` 事实：`VP_SYS_VS_ND.Mode=No_Debug`（未开 SWD）；RCC 为 8 MHz HSI；无 FreeRTOS；无已配置外设引脚
-- 当前工程没有 `Src/`、没有 `Middlewares/`、没有 `.git`、没有 `docs/`
+- 现有内容：CubeMX 基线工程（`Core/`、`Drivers/`、`Middlewares/`、`cmake/`、`build/`、`.ioc`、启动文件、链接脚本、`CMakeLists.txt`、`CMakePresets.json`、`.gitignore`、`docs/`）；`Src/` 尚未创建
+- 当前 `.ioc` 事实：HSE 8 MHz→PLL 72 MHz；SWD 已开；HAL 时基 TIM4（1 ms）；FreeRTOS CMSIS v2 + `USE_TIMERS=1`（defaultTask + Timer 任务）；ADC1_IN1(PA1)+TIM3_TRGO（1 kHz）+DMA1_Channel1 循环（半字）；ADC2 单 Rank IN2(PA2)，PA3 模拟预留运行时切换；USART1(PA9/PA10) 115200 8N1 TX/RX DMA（Ch4/Ch5）；I2C1(PB6/PB7) 400 kHz TX/RX DMA（Ch6/Ch7）；PC13 推挽输出；PB0/PB1 上拉+EXTI0/EXTI1 下降沿（NVIC 优先级 5）；TIM1_CH1(PA8) PWM PSC=71，初始 ARR=999/Pulse=499（1000 Hz）
+- Git/目录：已有 `.git`（master，已有提交 `8ef503c`）；Git 中仍有未跟踪的 CubeMX 生成文件（`Core` 下部分外设文件、`Middlewares/`）；`docs/` 已存在，`Src/` 尚未创建
 - 复用源工程 `Logger8_F103`：已有 `Src/{App,Bsp,Drv,Task,Tool}` 分层、`Middlewares/Third_Party/FreeRTOS`、独立 `.git`
 - STM32 技能目录：`D:\APP\Ai\workspace\stm32\.agents\skills`（7 个）
 
@@ -48,7 +48,7 @@
 |---|---|---|---|---|
 | P01 | 基线冻结与护栏 | M0 | 锁定当前空工程，便于回退和 diff | Git 基线可追溯；无业务代码改动 |
 | P02 | CubeMX 基础配置 | M0 | 72 MHz、SWD、FreeRTOS、基础外设就位 | `.ioc` 重载/重新生成正确；CLion 编译下载通过 |
-| P03 | 原样复用文件迁移 | M0 | 7 组 BSP/DRV 零改动迁入 + 逐文件校验 | 每对 `git diff --no-index --quiet` 返回 0 |
+| P03 | 复用文件迁移与校验 | M0 | 5 组原样迁入 + `bsp_board`/`bsp_uart`/`bsp_i2c` 先复制后改 | 5.1 每对 `git diff --no-index --quiet` 返回 0；5.2 差异逐项记录 |
 | P04 | CMake 分层构建接入 | M0 | 按 Bsp/Drv/App/Task 接入构建 | CLion 配置/编译通过，不修改 Logger8 |
 | P05 | M0 启动自检 | M0 | 心跳 + OLED + 串口启动行跑通 | PC13 1 Hz；OLED `Scope9`；串口启动行 |
 | P06 | 状态/参数/UI 任务框架 | M0 支撑 | 互斥快照、TaskUi、按键去抖基础 | 按键单次切换，OLED 刷新正常 |
@@ -77,7 +77,7 @@
 - 与源工程 `Logger8_F103` 仍完全分离，没有修改其他工程。
 
 **依赖/注意**
-- 当前工程无 `.git`；当前 `.ioc` 为 `No_Debug` + 8 MHz HSI + 无 FreeRTOS，这些问题由 P02 解决，P01 只冻结不修复。
+- 当前 `.git` 已存在（master，已有提交 `8ef503c`）；当前 `.ioc` 已由 P02 更新，具体事实见第 0 节；Git 中仍有未跟踪的 CubeMX 生成文件。
 
 ---
 
@@ -88,12 +88,12 @@
 **功能/交付**
 - 时钟：外部 8 MHz 晶振 → PLL 72 MHz；APB1 = 36 MHz、APB2 = 72 MHz；ADC 时钟 = PCLK2/6 = 12 MHz（动手前确认用户板载晶振频率确为 8 MHz）。
 - SYS：Debug 改为 **Serial Wire（SWD）**，释放 PA13/PA14；HAL Timebase Source 改为 **TIM4（1 ms）**；FreeRTOS 使用 SysTick。
-- FreeRTOS：按 KICKOFF 配置关键数字——`TOTAL_HEAP_SIZE=10240`、heap 4、tick 1000 Hz、`USE_TIMERS=0`、mutex=1、stack overflow=2、trace=1；保留 CubeMX 生成的 `defaultTask`。
+- FreeRTOS：按 KICKOFF 配置关键数字——`TOTAL_HEAP_SIZE=10240`、heap 4、tick 1000 Hz、`USE_TIMERS=1`（保留 CMSIS v2 生成的 Timer 任务，优先级 2/栈 256 word）、mutex=1、stack overflow=2、trace=1；保留 CubeMX 生成的 `defaultTask`。
 - 基础外设/引脚（以 KICKOFF 引脚表为准）：
   - I2C1：PB6/PB7（OLED 独占）
   - USART1：PA9/PA10，115200 8N1（与复用的 `bsp_uart` 配置匹配）
-  - GPIO：PC13 推挽输出（LED）；PB0/PB1 输入上拉 + EXTI0/EXTI1 下降沿（按键）；PA2/PA3 设为模拟输入（POT 预留）；PA1 设为模拟输入（示波器输入预留）
-  - PA8（TIM1_CH1）、ADC1/TIM3/DMA（P08）、ADC2（P07）、TIM1（P10）按阶段补充；配置时不得与 SWD/串口/I2C 冲突。
+  - GPIO：PC13 推挽输出（LED）；PB0/PB1 输入上拉 + EXTI0/EXTI1 下降沿（按键，NVIC 优先级 5）；PA2/PA3 模拟输入；PA1 模拟输入。
+  - 当前 CubeMX 已配置：I2C1 400 kHz + TX/RX DMA（Ch6/Ch7）、USART1 115200 + TX/RX DMA（Ch4/Ch5）、TIM1_CH1 PWM（PA8，PSC=71，初始 ARR=999/Pulse=499）、TIM3 TRGO 1 kHz、ADC1_IN1 + DMA1_Channel1 循环、ADC2 单 Rank IN2（PA3 预留运行时切换）；后续阶段只补应用层与运行时切换/调频逻辑，且不得与 SWD/串口/I2C 冲突。
 - 生成后核对生成代码：`MX_*_Init()` 调用顺序、USER CODE 区、FreeRTOS 时钟/堆/中断优先级设置。
 
 **验证**
@@ -104,7 +104,7 @@
 - 对应：F1 的基础；M0 前半。
 
 **依赖/注意**
-- 现有 `.ioc` 是 8 MHz HSI 且 `No_Debug`，本阶段必须改；若晶振/板级时钟与规划不符，先停下来问用户，不自行改 KICKOFF。
+- `.ioc` 已完成 HSE 8 MHz→72 MHz、SWD、TIM4 时基等配置；若实际晶振或板级时钟与规划不符，先停下来问用户，不自行改 KICKOFF。
 
 ---
 
@@ -113,10 +113,8 @@
 **目的**：把可复用驱动原样带入新工程，避免重复造轮子，也避免跨工程改动引发回归。
 
 **功能/交付**
-- 从 `Logger8_F103/Src/` 复制以下文件到 `Scope9_F103/Src/`（保持 `Bsp/Inc|Src`、`Drv/Inc|Src` 相对结构）：
-  - `bsp_gpio.h/.c`、`bsp_i2c.h/.c`、`bsp_time.h/.c`、`bsp_uart.h/.c`
-  - `drv_oled.h/.c`、`drv_button.h/.c`、`drv_led.h/.c`
-- 按 KICKOFF 5.2：`bsp_board.h/.c` 先原样复制（本阶段不改），差异留到 P05 前单独提出并经同意后修改。
+- 原样复制（KICKOFF 5.1）：`bsp_gpio.h/.c`、`bsp_time.h/.c`、`drv_oled.h/.c`、`drv_button.h/.c`、`drv_led.h/.c` 从 `Logger8_F103/Src/` 复制到 `Scope9_F103/Src/`（保持 `Bsp/Inc|Src`、`Drv/Inc|Src` 相对结构）。
+- 先原样复制、后续经同意再改（KICKOFF 5.2）：`bsp_board.h/.c`（差异留到 P05 前）、`bsp_uart.h/.c`、`bsp_i2c.h/.c`（DMA 改造在对应阶段前单独提出）。
 - **不复制** `bsp_adc`、MPU6050/W25Q64/CRC/计算器工具。
 
 **验证**
@@ -183,8 +181,8 @@
 **目的**：用 ADC2 读两路电位器，建立阈值（0–3300 mV）与发生器频率（100–1000 Hz）的可调参数。
 
 **功能/交付**
-- CubeMX：ADC2 配置 PA2（ADC2_IN2，POT1→阈值）与 PA3（ADC2_IN3，POT2→频率），单次/轮询采样，采样时间按 12 MHz ADC 时钟与精度需求设置；与 ADC1（示波器）分开使用。
-- 新写 `Src/Bsp/Inc|Src/bsp_pot.h/.c`：两路单次轮询读取，返回原始值及 mV。
+- CubeMX：ADC2 已配置单 Rank（IN2，PA2/POT1→阈值）；PA3（ADC2_IN3，POT2→频率）保持模拟输入；单次轮询采样，采样时间按 12 MHz ADC 时钟与精度需求设置；与 ADC1（示波器）分开使用。
+- 新写 `Src/Bsp/Inc|Src/bsp_pot.h/.c`：运行时用 `HAL_ADC_ConfigChannel` 在 IN2/IN3 间切换，单次轮询读取两路，返回原始值及 mV。
 - TaskUi 每 100 ms 采样：阈值映射到 0–3300 mV；POT2 映射到 100–1000 Hz；更新 `param_mutex` 参数快照并在 OLED 显示 `THR:xxxxmV`、`GEN:xxxHz`。
 - 初始化默认值、读数饱和/异常处理；不阻塞超过 40 ms（按 KICKOFF 约束）。
 
@@ -202,7 +200,7 @@
 **功能/交付**
 - CubeMX：ADC1_IN1（PA1）外部触发源 TIM3_TRGO；TIM3 PSC=71，ARR=999（72 MHz/(72×1000)=1 kHz），TRGO 更新事件；DMA1_Channel1 循环模式，`uint16_t adc_buf[2][256]` 两段缓冲，半满/全满中断；DMA 中断优先级 5（可被 FreeRTOS 的 `FromISR` API 使用，不与高优先级中断冲突）；ADC 采样时间按 KICKOFF（55.5 cycles，12 MHz ADC 时钟，10 kHz 余量足够）。
 - 新写 `Src/Bsp/Inc|Src/bsp_scope_adc.h/.c`：`Init/SetRate/StartContinuous/StartSingle/Stop`；DMA 半满/全满只触发回调/任务通知，不处理数据、不阻塞。
-- 新写 `app_scope.h/.c`（ADC 原始值→mV，为触发/帧组装预留接口）、`app_vofa.h/.c`（按 `%u\n` 生成，值域 0–3300 mV）、`task_scope.c`（等任务通知，500 ms 超时；读取已完成半缓冲；转 mV 后入 `wave_queue`；队列满计丢帧）、`task_comm.c`（等队 100 ms；格式化并分块阻塞发送 UART，单次发送超时 ≤200 ms；统计 UART 错误）、`app_hal_callback.c`（DMA 半满/全满→`vTaskNotifyGiveFromISR`；ISR 极简）。
+- 新写 `app_scope.h/.c`（ADC 原始值→mV，为触发/帧组装预留接口）、`app_vofa.h/.c`（按 `%u\n` 生成，值域 0–3300 mV）、`task_scope.c`（等任务通知，500 ms 超时；读取已完成半缓冲；转 mV 后入 `wave_queue`；队列满计丢帧）、`task_comm.c`（等队 100 ms；格式化后启动 UART DMA 发送并等待完成，单次发送超时 ≤200 ms；统计 UART 错误）、`app_hal_callback.c`（ADC DMA 半满/全满→`vTaskNotifyGiveFromISR`；UART/I2C DMA 完成/错误与 EXTI→BSP 回调；ISR 极简）。
 - ISR 只用 `FromISR` 通知；TaskScope 不等待 UART；TaskComm 不访问 DMA 缓冲；`wave_queue` 深度 2。
 - 启动即进入 CONT 1 kHz 模式（SINGLE/TIM1 后续接入）。
 
@@ -244,7 +242,7 @@
 **目的**：在 PA8 输出 100–1000 Hz、50% 方波作为标准自测源，完成信号发生器功能并回接 PA1 验证前两步。
 
 **功能/交付**
-- CubeMX：TIM1_CH1 PWM，PA8 复用推挽；TIM1 PSC=71，ARR 取 9999（100 Hz）–999（1000 Hz）；比较值设为 `(ARR+1)/2`（50%）。
+- CubeMX：TIM1_CH1 PWM，PA8 复用推挽；TIM1 PSC=71，ARR 取 9999（100 Hz）–999（1000 Hz）；CubeMX 当前初始 ARR=999/Pulse=499（1000 Hz）；比较值设为 `(ARR+1)/2`（50%）。
 - 新写 `Src/Drv/Inc|Src/drv_pwm_gen.h/.c`：初始化、设置频率（100–1000 Hz 限幅）、开、关；关闭时 PA8 输出确定状态（详见实现前确认：TIM1 停止并使输出为低/无方波）。
 - PB1 切换 `gen_on`；POT2 经 `param_mutex` 更新频率；TaskUi 在 100 ms 周期内更新 PWM 和 OLED `GEN:xxxHz ON/OFF`；仅在参数变化时更新 ARR/CCR，避免无谓重配。
 
@@ -282,7 +280,7 @@
 
 **功能/交付**
 - 增加受控诊断手段（仅在需要时）：任务栈高水位（如 `uxTaskGetStackHighWaterMark`）、剩余堆（`xPortGetFreeHeapSize`）通过 OLED 或串口调试输出；`configCHECK_FOR_STACK_OVERFLOW=2` 与必要 hook 按 CubeMX 配置核对。
-- 记录每个任务栈水位与剩余堆；核对 KICKOFF 的 RAM 预算（20 KB）：heap 10240 + DMA 1024 + OLED ~1040 + UART 128 + 其他 ≈ 0.5 KB ≈ 13 KB；保持剩余堆 ≥1 KB、每任务栈水位 ≥32 word。
+- 记录每个任务栈水位与剩余堆；核对 KICKOFF 的 RAM 预算（20 KB）：heap 10240 + DMA 1024 + OLED ~1040 + UART TX/RX DMA 缓冲（TX 约 0.5 KB + RX 128 B）+ Timer 任务静态栈约 1 KB + 其他 ≈ 0.5 KB ≈ 14.5 KB；保持剩余堆 ≥1 KB、每任务栈水位 ≥32 word；最终以实测为准。
 - 若超预算或水位不足，先汇报实测数据与影响，经用户同意后再调整栈/堆；不放宽验收标准。
 - 复核 DMA/ISR 与 FreeRTOS 中断优先级、UART 阻塞上限与任务优先级关系；无 5 min 复位/卡死。
 
