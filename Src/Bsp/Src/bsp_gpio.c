@@ -2,7 +2,7 @@
 // Created by wangm on 2026/11/29.
 //
 
-#include "../Inc/bsp_gpio.h"
+#include "bsp_gpio.h"
 
 
 void BSP_GpioPin_Init(BSP_GpioPin* this, GPIO_TypeDef* GPIOx, uint16_t GPIO_pin) {

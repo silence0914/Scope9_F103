@@ -3,7 +3,7 @@
 > 依据：`D:\APP\Ai\workspace\stm32\PROJECT_09_KICKOFF.md`（F1–F7 / V1–V7 / 引脚 / 复用 / 任务划分以它为准）
 > 目的：把 M0–M5 拆成 13 个可独立推进、可独立验证的阶段；每次只做一段，做完汇报并等确认。
 > 创建时间：2026-12-27
-> 当前状态：规划已写入；CubeMX 基础配置已就位（P02 配置阶段完成，编译/下载/上板待用户确认）；尚未开始应用代码阶段
+> 当前状态：P02 配置已完成（编译/下载/上板待用户确认）；P03 进行中：5 组原样文件已复制并校验通过，`bsp_board` 已按 Scope9 引脚表改造；`bsp_uart`/`bsp_i2c` 不复制，由用户新建 DMA 版本；P04 尚未开始
 
 ---
 
@@ -11,9 +11,9 @@
 
 - 工程目录：`D:\APP\Ai\workspace\stm32\Scope9_F103`（已由用户创建）
 - 芯片/封装：STM32F103C8T6 / LQFP48；CubeMX 6.15.0；固件包 STM32Cube FW_F1 V1.8.7；CMake + GCC 目标
-- 现有内容：CubeMX 基线工程（`Core/`、`Drivers/`、`Middlewares/`、`cmake/`、`build/`、`.ioc`、启动文件、链接脚本、`CMakeLists.txt`、`CMakePresets.json`、`.gitignore`、`docs/`）；`Src/` 尚未创建
+- 现有内容：CubeMX 基线工程（`Core/`、`Drivers/`、`Middlewares/`、`cmake/`、`build/`、`.ioc`、启动文件、链接脚本、`CMakeLists.txt`、`CMakePresets.json`、`.gitignore`、`docs/`）；`Src/` 已创建，含 5 组原样复制的 BSP/DRV 文件和改造后的 `bsp_board`，不含 `bsp_uart`/`bsp_i2c`（由用户新建 DMA 版本）
 - 当前 `.ioc` 事实：HSE 8 MHz→PLL 72 MHz；SWD 已开；HAL 时基 TIM4（1 ms）；FreeRTOS CMSIS v2 + `USE_TIMERS=1`（defaultTask + Timer 任务）；ADC1_IN1(PA1)+TIM3_TRGO（1 kHz）+DMA1_Channel1 循环（半字）；ADC2 单 Rank IN2(PA2)，PA3 模拟预留运行时切换；USART1(PA9/PA10) 115200 8N1 TX/RX DMA（Ch4/Ch5）；I2C1(PB6/PB7) 400 kHz TX/RX DMA（Ch6/Ch7）；PC13 推挽输出；PB0/PB1 上拉+EXTI0/EXTI1 下降沿（NVIC 优先级 5）；TIM1_CH1(PA8) PWM PSC=71，初始 ARR=999/Pulse=499（1000 Hz）
-- Git/目录：已有 `.git`（master，已有提交 `8ef503c`）；Git 中仍有未跟踪的 CubeMX 生成文件（`Core` 下部分外设文件、`Middlewares/`）；`docs/` 已存在，`Src/` 尚未创建
+- Git/目录：已有 `.git`（master，已有提交 `8ef503c`）；Git 中仍有未跟踪的 CubeMX 生成文件（`Core` 下部分外设文件、`Middlewares/`）以及待提交的 `Src/` 文件；`docs/` 已存在，`Src/` 已创建
 - 复用源工程 `Logger8_F103`：已有 `Src/{App,Bsp,Drv,Task,Tool}` 分层、`Middlewares/Third_Party/FreeRTOS`、独立 `.git`
 - STM32 技能目录：`D:\APP\Ai\workspace\stm32\.agents\skills`（7 个）
 
@@ -48,7 +48,7 @@
 |---|---|---|---|---|
 | P01 | 基线冻结与护栏 | M0 | 锁定当前空工程，便于回退和 diff | Git 基线可追溯；无业务代码改动 |
 | P02 | CubeMX 基础配置 | M0 | 72 MHz、SWD、FreeRTOS、基础外设就位 | `.ioc` 重载/重新生成正确；CLion 编译下载通过 |
-| P03 | 复用文件迁移与校验 | M0 | 5 组原样迁入 + `bsp_board`/`bsp_uart`/`bsp_i2c` 先复制后改 | 5.1 每对 `git diff --no-index --quiet` 返回 0；5.2 差异逐项记录 |
+| P03 | 复用文件迁移与校验 | M0 | 5 组原样迁入 + `bsp_board` 改造；`bsp_uart`/`bsp_i2c` 由用户新建 DMA 版本（不复制） | 5.1 每对 `git diff --no-index --quiet` 返回 0；`bsp_board` 差异逐项记录 |
 | P04 | CMake 分层构建接入 | M0 | 按 Bsp/Drv/App/Task 接入构建 | CLion 配置/编译通过，不修改 Logger8 |
 | P05 | M0 启动自检 | M0 | 心跳 + OLED + 串口启动行跑通 | PC13 1 Hz；OLED `Scope9`；串口启动行 |
 | P06 | 状态/参数/UI 任务框架 | M0 支撑 | 互斥快照、TaskUi、按键去抖基础 | 按键单次切换，OLED 刷新正常 |
@@ -91,7 +91,7 @@
 - FreeRTOS：按 KICKOFF 配置关键数字——`TOTAL_HEAP_SIZE=10240`、heap 4、tick 1000 Hz、`USE_TIMERS=1`（保留 CMSIS v2 生成的 Timer 任务，优先级 2/栈 256 word）、mutex=1、stack overflow=2、trace=1；保留 CubeMX 生成的 `defaultTask`。
 - 基础外设/引脚（以 KICKOFF 引脚表为准）：
   - I2C1：PB6/PB7（OLED 独占）
-  - USART1：PA9/PA10，115200 8N1（与复用的 `bsp_uart` 配置匹配）
+  - USART1：PA9/PA10，115200 8N1（与新建的 `bsp_uart` DMA 版本配置匹配）
   - GPIO：PC13 推挽输出（LED）；PB0/PB1 输入上拉 + EXTI0/EXTI1 下降沿（按键，NVIC 优先级 5）；PA2/PA3 模拟输入；PA1 模拟输入。
   - 当前 CubeMX 已配置：I2C1 400 kHz + TX/RX DMA（Ch6/Ch7）、USART1 115200 + TX/RX DMA（Ch4/Ch5）、TIM1_CH1 PWM（PA8，PSC=71，初始 ARR=999/Pulse=499）、TIM3 TRGO 1 kHz、ADC1_IN1 + DMA1_Channel1 循环、ADC2 单 Rank IN2（PA3 预留运行时切换）；后续阶段只补应用层与运行时切换/调频逻辑，且不得与 SWD/串口/I2C 冲突。
 - 生成后核对生成代码：`MX_*_Init()` 调用顺序、USER CODE 区、FreeRTOS 时钟/堆/中断优先级设置。
@@ -108,21 +108,23 @@
 
 ---
 
-### P03 原样复用文件迁移与校验（M0）
+### P03 复用文件迁移与校验（M0）
 
 **目的**：把可复用驱动原样带入新工程，避免重复造轮子，也避免跨工程改动引发回归。
 
 **功能/交付**
 - 原样复制（KICKOFF 5.1）：`bsp_gpio.h/.c`、`bsp_time.h/.c`、`drv_oled.h/.c`、`drv_button.h/.c`、`drv_led.h/.c` 从 `Logger8_F103/Src/` 复制到 `Scope9_F103/Src/`（保持 `Bsp/Inc|Src`、`Drv/Inc|Src` 相对结构）。
-- 先原样复制、后续经同意再改（KICKOFF 5.2）：`bsp_board.h/.c`（差异留到 P05 前）、`bsp_uart.h/.c`、`bsp_i2c.h/.c`（DMA 改造在对应阶段前单独提出）。
+- 改造（KICKOFF 5.2）：`bsp_board.h/.c` 先复制后按 Scope9 引脚表和常量改造，差异已经用户确认（不改 Logger8）。
+- 新建（KICKOFF 5.3）：`bsp_uart.h/.c`、`bsp_i2c.h/.c` 不复制，由用户新建 DMA 版本；接入与校验随对应用户交付进行。
 - **不复制** `bsp_adc`、MPU6050/W25Q64/CRC/计算器工具。
 
 **验证**
 - 5.1 每个文件对源/目标跑一次：
   `git diff --no-index --quiet "<源文件>" "<目标文件>"`，返回 0（same）。
+- `bsp_board` 的差异逐项记录并经用户确认；`bsp_uart`/`bsp_i2c` 不参与原样复制校验（由用户新建）。
 - 复制后先在 Scope9 内提交/记录，保证后续修改可回溯。
 - 未触碰 Logger8 或其他工程文件。
-- 任何头文件里的旧工程名/宏/可疑参数先原样照抄并单独报告，不顺手修改。
+- 原样文件不得顺手修改；改造文件的旧工程名/宏/可疑参数逐项报告，经同意后修改。
 
 ---
 

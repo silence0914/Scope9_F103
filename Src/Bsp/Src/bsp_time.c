@@ -2,8 +2,7 @@
 // Created by wangm on 2026/12/2.
 //
 
-#include "../Inc/bsp_time.h"
-
+#include "bsp_time.h"
 #include "stm32f1xx_hal.h"
 
 void BSP_Time_Init(BSP_Time* this, uint32_t period) {

@@ -2,11 +2,12 @@
 // Created by wangm on 2026/11/28.
 //
 
-#include "../Inc/drv_oled.h"
+#include "drv_oled.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+
 
 #define TIMEOUT 40u
 #define CMD_BUF_SIZE 32
@@ -71,13 +72,13 @@ static const uint8_t s_font5x7[95 * 5] = {
     0x00, 0x41, 0x36, 0x08, 0x00, 0x08, 0x08, 0x2A, 0x1C, 0x08,
 };
 
-static const uint8_t* Font5x7(char ch) {
+static const uint8_t *Font5x7(char ch) {
     uint8_t c = (uint8_t) ch;
     if (c < 0x20u || c > 0x7Eu) c = (uint8_t) '?';
     return &s_font5x7[(uint16_t) (c - 0x20u) * 5u];
 }
 
-static HAL_StatusTypeDef Oled_Cmd(DRV_Oled* this, const uint8_t* cmd, uint16_t n) {
+static HAL_StatusTypeDef Oled_Cmd(DRV_Oled *this, const uint8_t *cmd, uint16_t n) {
     uint8_t buf[1 + CMD_BUF_SIZE];
     if (n > CMD_BUF_SIZE) return HAL_ERROR;
     buf[0] = 0x00; /* 控制字节：后面全是命令 */
@@ -85,7 +86,7 @@ static HAL_StatusTypeDef Oled_Cmd(DRV_Oled* this, const uint8_t* cmd, uint16_t n
     return DRV_Oled_TransmitData(this, buf, n + 1,TIMEOUT);
 }
 
-static HAL_StatusTypeDef Oled_SetPos(DRV_Oled* this, uint8_t page, uint8_t col) {
+static HAL_StatusTypeDef Oled_SetPos(DRV_Oled *this, uint8_t page, uint8_t col) {
     uint8_t c[3];
     c[0] = (uint8_t) (0xB0u | (page & 0x07u));       /* 选页 */
     c[1] = (uint8_t) (col & 0x0Fu);                  /* 列低 4 位 */
@@ -93,9 +94,9 @@ static HAL_StatusTypeDef Oled_SetPos(DRV_Oled* this, uint8_t page, uint8_t col) 
     return Oled_Cmd(this, c, 3);
 }
 
-HAL_StatusTypeDef DRV_Oled_DrawFrame(DRV_Oled* this) {
+HAL_StatusTypeDef DRV_Oled_DrawFrame(DRV_Oled *this) {
     HAL_StatusTypeDef st;
-    for (int i = 0; i < OLED_PAGE_SIZE; ++i) {
+    for (int i = 0; i < OLED_PAGE_SIZE; ++i){
         st = Oled_SetPos(this, (uint8_t) i, 0);
         if (st != HAL_OK) return st;
         /* arm[i] 第 0 字节就是 0x40，整页 128 列一次发完 */
@@ -105,7 +106,7 @@ HAL_StatusTypeDef DRV_Oled_DrawFrame(DRV_Oled* this) {
     return HAL_OK;
 }
 
-HAL_StatusTypeDef DRV_Oled_DrawFrameRow(DRV_Oled* this, uint8_t row) {
+HAL_StatusTypeDef DRV_Oled_DrawFrameRow(DRV_Oled *this, uint8_t row) {
     /* row 与 DRV_Oled_Printf 的 row 同义：0 起算的页号，不要再减 1 */
     if (row >= OLED_PAGE_SIZE) return HAL_ERROR;
 
@@ -114,7 +115,7 @@ HAL_StatusTypeDef DRV_Oled_DrawFrameRow(DRV_Oled* this, uint8_t row) {
     return DRV_Oled_TransmitData(this, this->arm[row],OLED_PAGE_WIDTH + 1, TIMEOUT);
 }
 
-HAL_StatusTypeDef DRV_Oled_Init(DRV_Oled* this, I2C_HandleTypeDef* hi2c, uint8_t address) {
+HAL_StatusTypeDef DRV_Oled_Init(DRV_Oled *this, I2C_HandleTypeDef *hi2c, uint8_t address) {
     static const uint8_t ssd1306_init_seq[] = {
         0x00,       /* 控制字节：后面全是命令 */
         0xAE,       /* 关显示 —— 必须先关，改配置才生效 */
@@ -136,11 +137,10 @@ HAL_StatusTypeDef DRV_Oled_Init(DRV_Oled* this, I2C_HandleTypeDef* hi2c, uint8_t
         0xAF        /* 开显示 */
     };
     HAL_StatusTypeDef st;
-    BSP_I2c_Init(&this->i2c, hi2c, address);
-    if (this->i2c.hi2c == NULL) return HAL_ERROR;
+    this->address = address;
 
     /* 先确认屏在线，不在线直接返回，别让后面那一串命令白等超时 */
-    if (BSP_I2c_IsDeviceReady(&this->i2c, 2, TIMEOUT) != HAL_OK) {
+    if (Bsp_I2cDma_IsDeviceReady(this->address) != HAL_OK){
         return HAL_ERROR;
     }
 
@@ -150,7 +150,7 @@ HAL_StatusTypeDef DRV_Oled_Init(DRV_Oled* this, I2C_HandleTypeDef* hi2c, uint8_t
 
     /* 显存必须清零：arm 是结构体成员，不清就是随机内容（上电花屏） */
     memset(this->arm, 0, sizeof(this->arm));
-    for (int i = 0; i < OLED_PAGE_SIZE; ++i) {
+    for (int i = 0; i < OLED_PAGE_SIZE; ++i){
         this->arm[i][0] = 0x40;
     }
 
@@ -158,32 +158,32 @@ HAL_StatusTypeDef DRV_Oled_Init(DRV_Oled* this, I2C_HandleTypeDef* hi2c, uint8_t
     return DRV_Oled_DrawFrame(this);
 }
 
-HAL_StatusTypeDef DRV_Oled_TransmitData(DRV_Oled* this, uint8_t* data, uint16_t size, uint32_t timeout) {
-    if (this->i2c.hi2c == NULL) return HAL_ERROR;
-    HAL_StatusTypeDef st = BSP_I2c_MasterTransmit(&this->i2c, data, size, timeout);
-    if (st != HAL_OK) { BSP_I2c_Reset(&this->i2c); }
+HAL_StatusTypeDef DRV_Oled_TransmitData(DRV_Oled *this, uint8_t *data, uint16_t size, uint32_t timeout) {
+    if (this->address == 0){ return HAL_ERROR; }
+    HAL_StatusTypeDef st = Bsp_I2cDma_Transmit(this->address, data, size, timeout);
+    if (st != HAL_OK){ Bsp_I2cDma_Rest(); }
     return st;
 }
 
-HAL_StatusTypeDef DRV_Oled_ReceiveData(DRV_Oled* this, uint8_t* data, uint16_t size, uint32_t timeout) {
-    if (this->i2c.hi2c == NULL) return HAL_ERROR;
-    return BSP_I2c_MasterReceive(&this->i2c, data, size, timeout);
+HAL_StatusTypeDef DRV_Oled_ReceiveData(DRV_Oled *this, uint8_t *data, uint16_t size, uint32_t timeout) {
+    if (this->address == 0){ return HAL_ERROR; }
+    return Bsp_I2cDma_Receive(this->address, data, size, timeout);
 }
 
-void DRV_Oled_Clear(DRV_Oled* this) {
+void DRV_Oled_Clear(DRV_Oled *this) {
     DRV_Oled_ClearBuf(this); /* 只清显存；要生效还得调 DRV_Oled_DrawFrame */
 }
 
 /* ========================= 文字显示：只改显存 arm[] ========================= */
 
-void DRV_Oled_ClearBuf(DRV_Oled* this) {
-    for (int p = 0; p < OLED_PAGE_SIZE; ++p) {
+void DRV_Oled_ClearBuf(DRV_Oled *this) {
+    for (int p = 0; p < OLED_PAGE_SIZE; ++p){
         memset(&this->arm[p][1], 0, OLED_PAGE_WIDTH);
     }
 }
 
-void DRV_Oled_SetPixel(DRV_Oled* this, uint8_t x, uint8_t y, bool on) {
-    uint8_t* cell;
+void DRV_Oled_SetPixel(DRV_Oled *this, uint8_t x, uint8_t y, bool on) {
+    uint8_t *cell;
     uint8_t mask;
 
     if (x >= OLED_PAGE_WIDTH || y >= OLED_HEIGHT) return;
@@ -194,26 +194,26 @@ void DRV_Oled_SetPixel(DRV_Oled* this, uint8_t x, uint8_t y, bool on) {
     else *cell &= (uint8_t) ~mask;
 }
 
-void DRV_Oled_FillRect(DRV_Oled* this, uint8_t x, uint8_t y, uint8_t w, uint8_t h, bool on) {
+void DRV_Oled_FillRect(DRV_Oled *this, uint8_t x, uint8_t y, uint8_t w, uint8_t h, bool on) {
     /* 用 uint16 循环，避免 x + i 超过 255 后回绕 */
-    for (uint16_t j = 0; j < h; ++j) {
-        for (uint16_t i = 0; i < w; ++i) {
+    for (uint16_t j = 0; j < h; ++j){
+        for (uint16_t i = 0; i < w; ++i){
             DRV_Oled_SetPixel(this, (uint8_t) (x + i), (uint8_t) (y + j), on);
         }
     }
 }
 
-void DRV_Oled_DrawChar(DRV_Oled* this, uint8_t x, uint8_t y, char ch) {
-    const uint8_t* g = Font5x7(ch);
+void DRV_Oled_DrawChar(DRV_Oled *this, uint8_t x, uint8_t y, char ch) {
+    const uint8_t *g = Font5x7(ch);
 
     /* 1) 先把这个 6×8 格子清 0。
      *    少了这步，SetPixel 是按位或，新字会叠在旧字上 —— 就是"数字攒成一坨"的原因 */
     DRV_Oled_FillRect(this, x, y, 6u, 8u, false);
 
     /* 2) 再画字形（只处理为 1 的位） */
-    for (uint8_t k = 0; k < 5u; ++k) {
-        for (uint8_t b = 0; b < 7u; ++b) {
-            if (g[k] & (uint8_t) (1u << b)) {
+    for (uint8_t k = 0; k < 5u; ++k){
+        for (uint8_t b = 0; b < 7u; ++b){
+            if (g[k] & (uint8_t) (1u << b)){
                 DRV_Oled_SetPixel(this, (uint8_t) (x + k), (uint8_t) (y + b), true);
             }
         }
@@ -221,16 +221,16 @@ void DRV_Oled_DrawChar(DRV_Oled* this, uint8_t x, uint8_t y, char ch) {
     /* 第 6 列故意不画，当字间距（已在上面被清掉） */
 }
 
-uint8_t DRV_Oled_DrawString(DRV_Oled* this, uint8_t x, uint8_t y, const char* s) {
-    while (*s != '\0') {
-        if ((uint16_t) x + 6u > OLED_PAGE_WIDTH) { break; } /* 放不下就停，不越界 */
+uint8_t DRV_Oled_DrawString(DRV_Oled *this, uint8_t x, uint8_t y, const char *s) {
+    while (*s != '\0'){
+        if ((uint16_t) x + 6u > OLED_PAGE_WIDTH){ break; } /* 放不下就停，不越界 */
         DRV_Oled_DrawChar(this, x, y, *s++);
         x = (uint8_t) (x + 6u);
     }
     return x;
 }
 
-void DRV_Oled_Printf(DRV_Oled* this, uint8_t row, const char* fmt, ...) {
+void DRV_Oled_Printf(DRV_Oled *this, uint8_t row, const char *fmt, ...) {
     char line[OLED_TEXT_COLS + 1];
     va_list ap;
     int len, i;
@@ -253,14 +253,14 @@ void DRV_Oled_Printf(DRV_Oled* this, uint8_t row, const char* fmt, ...) {
     DRV_Oled_DrawString(this, 0, (uint8_t) (row * OLED_PAGE_HEIGHT), line);
 }
 
-void DRV_Oled_DrawCharBig(DRV_Oled* this, uint8_t x, uint8_t y, char ch) {
-    const uint8_t* g = Font5x7(ch);
+void DRV_Oled_DrawCharBig(DRV_Oled *this, uint8_t x, uint8_t y, char ch) {
+    const uint8_t *g = Font5x7(ch);
 
     /* 同样先清 12×16 的格子，否则大字也会叠成一坨 */
     DRV_Oled_FillRect(this, x, y, 12u, 16u, false);
 
-    for (uint8_t k = 0; k < 5u; ++k) {
-        for (uint8_t b = 0; b < 7u; ++b) {
+    for (uint8_t k = 0; k < 5u; ++k){
+        for (uint8_t b = 0; b < 7u; ++b){
             uint8_t px, py;
             if ((g[k] & (uint8_t) (1u << b)) == 0) continue;
 
@@ -275,15 +275,15 @@ void DRV_Oled_DrawCharBig(DRV_Oled* this, uint8_t x, uint8_t y, char ch) {
     }
 }
 
-void DRV_Oled_DrawStringBig(DRV_Oled* this, uint8_t x, uint8_t y, const char* s) {
-    while (*s != '\0') {
+void DRV_Oled_DrawStringBig(DRV_Oled *this, uint8_t x, uint8_t y, const char *s) {
+    while (*s != '\0'){
         if ((uint16_t) x + 12u > OLED_PAGE_WIDTH) return;
         DRV_Oled_DrawCharBig(this, x, y, *s++);
         x = (uint8_t) (x + 12u);
     }
 }
 
-void DRV_Oled_PrintfBig(DRV_Oled* this, uint8_t page, const char* fmt, ...) {
+void DRV_Oled_PrintfBig(DRV_Oled *this, uint8_t page, const char *fmt, ...) {
     char line[OLED_BIG_COLS + 1];
     va_list ap;
     int len, i;

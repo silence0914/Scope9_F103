@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 #include "stm32f1xx_hal.h"
-#include "bsp_i2c.h"
+#include "bsp_i2c_dma.h"
 
 #define OLED_PAGE_HEIGHT 8
 #define OLED_PAGE_WIDTH 128
@@ -18,7 +18,7 @@
 #define OLED_BIG_COLS (OLED_PAGE_WIDTH / 12)            /* 12x16 放大字体：一行 10 字 */
 
 typedef struct DRV_Oled {
-    BSP_I2c i2c;
+    uint16_t address;
     uint8_t arm[OLED_PAGE_SIZE][OLED_PAGE_WIDTH + 1]; // 每页的0位放命令 0x40;
 } DRV_Oled;
 
