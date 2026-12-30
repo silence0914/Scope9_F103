@@ -27,6 +27,8 @@
 
 #include "stm32f103xb.h"
 #include "stm32f1xx_hal.h"
+#include "i2c.h"
+#include "usart.h"
 
 /* ============================================================
  * 一、信号枚举

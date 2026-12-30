@@ -15,13 +15,10 @@
 
 // ---------------------------------------- public ----------------------------------------
 
-void App_Init(void) {
-    Bsp_UsartDma_Init(&huart1);
-    Bsp_I2cDma_Init(&hi2c1);
-}
 
 void App_Task_Create(void) {
-    xTaskCreate(TaskTest, "UsartTest", 128,NULL, 1,NULL);
+    xTaskCreate(TaskComm, "TaskComm", 320,NULL, 2,NULL);
+    xTaskCreate(TaskUi, "TaskUi", 320,NULL, 1,NULL);
 }
 
 // ---------------------------------------- private ----------------------------------------

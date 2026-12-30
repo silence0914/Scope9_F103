@@ -6,9 +6,11 @@
 #define SCOPE9_F103_APP_TASK_H
 
 
-void App_Init(void);
 void App_Task_Create(void);
 
-void TaskTest(void *argument);
+void TaskUi(void *argument);
+void TaskComm(void *argument);
 
+
+void App_CloseLedBlink(void);
 #endif //SCOPE9_F103_APP_TASK_H

@@ -160,7 +160,7 @@ HAL_StatusTypeDef DRV_Oled_Init(DRV_Oled *this, I2C_HandleTypeDef *hi2c, uint8_t
 
 HAL_StatusTypeDef DRV_Oled_TransmitData(DRV_Oled *this, uint8_t *data, uint16_t size, uint32_t timeout) {
     if (this->address == 0){ return HAL_ERROR; }
-    HAL_StatusTypeDef st = Bsp_I2cDma_Transmit(this->address, data, size, timeout);
+    HAL_StatusTypeDef st = Bsp_I2cDma_TransmitDMA(this->address, data, size, timeout);
     if (st != HAL_OK){ Bsp_I2cDma_Rest(); }
     return st;
 }

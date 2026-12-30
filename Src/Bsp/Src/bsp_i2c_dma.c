@@ -54,13 +54,17 @@ HAL_StatusTypeDef Bsp_I2cDma_IsDeviceReady(uint16_t address) {
     return st;
 }
 
-HAL_StatusTypeDef Bsp_I2cDma_Transmit(uint16_t address, uint8_t *data, uint32_t size, uint32_t timeout) {
+HAL_StatusTypeDef Bsp_I2cDma_TransmitDMA(uint16_t address, uint8_t *data, uint32_t size, uint32_t timeout) {
     I2CWorkTypeDef type_def = {
         .drv_address = address,
         .data = data,
         .size = size,
     };
     return BusWork(Transmit, &type_def, timeout);
+}
+
+HAL_StatusTypeDef Bsp_I2cDma_Transmit(uint16_t address, uint8_t *data, uint32_t size, uint32_t timeout) {
+    return HAL_I2C_Master_Transmit(s_hi2c, address, data, size, timeout);
 }
 
 HAL_StatusTypeDef Bsp_I2cDma_Receive(uint16_t address, uint8_t *data, uint32_t size, uint32_t timeout) {

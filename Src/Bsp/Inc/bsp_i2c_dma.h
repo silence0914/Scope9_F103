@@ -9,6 +9,7 @@
 _Bool Bsp_I2cDma_Init(I2C_HandleTypeDef* hi2c);
 
 HAL_StatusTypeDef Bsp_I2cDma_IsDeviceReady(uint16_t address);
+HAL_StatusTypeDef Bsp_I2cDma_TransmitDMA(uint16_t address, uint8_t* data, uint32_t size, uint32_t timeout);
 HAL_StatusTypeDef Bsp_I2cDma_Transmit(uint16_t address, uint8_t* data, uint32_t size, uint32_t timeout);
 HAL_StatusTypeDef Bsp_I2cDma_Receive(uint16_t address, uint8_t* data, uint32_t size, uint32_t timeout);
 HAL_StatusTypeDef Bsp_I2cDma_MemReceive(uint16_t dev_address, uint16_t mem_address, uint16_t mem_add_size,
